@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Whispr</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Whispr</h1>    
+<p>Anonymous Campus Discussion</p>
+
+<div id="loginBox">
+<h2>Login</h2>
+<input id="email" placeholder="College Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<div id="feedBox">
+<h2>Feed</h2>
+<select id="category">
+<option>Hostel</option>
+<option>Academic</option>
+<option>Food</option>
+<option>General</option>
+</select>
+<input id="title" placeholder="Title">
+<textarea id="message" placeholder="Write anonymously..."></textarea>
+<button onclick="post()">Post Anonymously</button>
+<select id="filterCat" onchange="showPosts()">
+  <option value="All">All</option>
+  <option value="Confession">Confession</option>
+  <option value="Feedback">Feedback</option>
+  <option value="Suggestion">Suggestion</option>
+</select>
+<div id="posts"></div>
+</div>
+<h2>Create Poll</h2>
+<input id="pollQ" placeholder="Poll Question">
+<input id="opt1" placeholder="Option 1">
+<input id="opt2" placeholder="Option 2">
+<button onclick="createPoll()">Create Poll</button>
+<div id="polls"></div>
+<script src="app.js"></script>
+</body>
+</html>
+
