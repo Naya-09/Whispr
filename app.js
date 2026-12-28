@@ -1,119 +1,133 @@
-function login(){
-  let email = document.getElementById("email").value.trim();
-  if(!email.endsWith("@iitism.ac.in")){
-    document.getElementById("loginError").innerText = "Only @iitism.ac.in emails allowed";
-    return;
-  }
-  document.getElementById("loginBox").style.display="none";
-  document.getElementById("feedBox").style.display="block";
-}
-function logout(){
-  document.getElementById("feedBox").style.display="none";
-  document.getElementById("loginBox").style.display="block";
-}
-let posts = JSON.parse(localStorage.getItem("posts")) || [];
-let polls = JSON.parse(localStorage.getItem("polls")) || [];
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-function post(){
-  let t = document.getElementById("title").value;
-  let m = document.getElementById("message").value;
-  let c = document.getElementById("category").value;
- if(t.trim()=="" || m.trim()==""){ alert("Write title and message"); return; }
-  posts.push({title:t, message:m, cat:c});
-  localStorage.setItem("posts", JSON.stringify(posts));
-  document.getElementById("title").value="";
-  document.getElementById("message").value="";
-  showPosts();
+const firebaseConfig = {
+  apiKey: "AIzaSyDAsHHrs8OPyzlu_9dZdMP2qbHIS06ZH5g",
+  authDomain: "whispr-c5741.firebaseapp.com",
+  projectId: "whispr-c5741",
+  storageBucket: "whispr-c5741.firebasestorage.app",
+  messagingSenderId: "698779049044",
+  appId: "1:698779049044:web:f3dfce08f51824e92f21c1"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+function showFeedUI() {
+  const loginBox = document.getElementById("loginBox");
+  const feedBox = document.getElementById("feedBox");
+  if (loginBox) loginBox.style.display = "none";
+  if (feedBox) feedBox.style.display = "block";
 }
-function deletePost(i){
-  posts.splice(i,1);
-  localStorage.setItem("posts", JSON.stringify(posts));
-  showPosts();
+
+async function ensureAnonUser() {
+  if (auth.currentUser) return auth.currentUser;
+  const cred = await signInAnonymously(auth);
+  return cred.user;
 }
-function showPosts(){
-  let box = document.getElementById("posts");
-  let f = document.getElementById("filterCat").value;
-  box.innerHTML="";
-  posts.forEach(function(p,i){
-    if(f!="All" && p.cat!=f) return;
-    if(p.likes==undefined) p.likes=0;
-    if(!p.comments) p.comments=[];
-    let d = document.createElement("div");
-    d.className = "post-card";
-    d.innerHTML = "<span class='cat'>"+p.cat+"</span><h3>"+p.title+"</h3><p>"+p.message+"</p>";
-    let likeBtn = document.createElement("button");
-    likeBtn.className = "like-btn";
-    likeBtn.innerText = "Like ("+p.likes+")";
-    likeBtn.onclick = function(){
-      p.likes++;
-      localStorage.setItem("posts", JSON.stringify(posts));
-      showPosts();
-    };
-    let del = document.createElement("button");
-    del.className = "del-btn";
-    del.innerText = "Delete";
-    del.onclick = function(){ deletePost(i); };
-    d.appendChild(likeBtn); d.appendChild(del);
-    p.comments.forEach(function(c){
-      let p1 = document.createElement("p");
-      p1.className = "comment";
-      p1.innerText = c;
-      d.appendChild(p1);
+
+window.login = async function () {
+  try {
+    await ensureAnonUser();
+    showFeedUI();
+    await window.showPosts();
+    await window.loadPolls();
+  } catch (err) {
+    const errEl = document.getElementById("loginError");
+    if (errEl) errEl.textContent = err.message;
+    console.error(err);
+  }
+};
+
+window.logout = async function () {
+  showFeedUI();
+  alert("Anonymous session active");
+};
+
+window.post = async function () {
+  const category = document.getElementById("category")?.value || "General";
+  const title = (document.getElementById("title")?.value || "").trim();
+  const message = (document.getElementById("message")?.value || "").trim();
+  if (!message) { alert("Write a message first"); return; }
+  try {
+    const user = await ensureAnonUser();
+    await addDoc(collection(db, "Posts"), { category, title, text: message, uid: user.uid, createdAt: serverTimestamp() });
+    document.getElementById("title").value = "";
+    document.getElementById("message").value = "";
+    await window.showPosts();
+  } catch (err) { console.error(err); alert("Post save failed: " + err.message); }
+};
+
+window.showPosts = async function () {
+  const list = document.getElementById("posts");
+  if (!list) return;
+  const filterCat = document.getElementById("filterCat")?.value || "All";
+  try {
+    const q = query(collection(db, "Posts"), orderBy("createdAt", "desc"));
+    const snapshot = await getDocs(q);
+    list.innerHTML = "";
+    snapshot.forEach((d) => {
+      const data = d.data();
+      if (filterCat !== "All" && data.category !== filterCat) return;
+      const card = document.createElement("div");
+      const heading = data.title ? data.title + " (" + (data.category || "General") + ")" : (data.category || "General");
+      card.textContent = "[" + heading + "] Anonymous: " + (data.text || "");
+      list.appendChild(card);
     });
-    let cInput = document.createElement("input");
-    cInput.placeholder = "Write a reply...";
-    let cBtn = document.createElement("button");
-    cBtn.innerText = "Reply";
-    cBtn.onclick = function(){
-      if(cInput.value=="") return;
-      p.comments.push(cInput.value);
-      localStorage.setItem("posts", JSON.stringify(posts));
-      showPosts();
-    };
-    d.appendChild(cInput); d.appendChild(cBtn);
-    box.appendChild(d);
-  });
-}
-function createPoll(){
-  let q = document.getElementById("pollQ").value;
-  let o1 = document.getElementById("opt1").value;
-  let o2 = document.getElementById("opt2").value;
-  if(q==""||o1==""||o2==""){ alert("Fill poll"); return; }
-  polls.push({q:q, o1:o1, o2:o2, v1:0, v2:0});
-  localStorage.setItem("polls", JSON.stringify(polls));
-  document.getElementById("pollQ").value="";
-  document.getElementById("opt1").value="";
-  document.getElementById("opt2").value="";
-  showPolls();
-}
-function votePoll(i,n){
-  if(n==1) polls[i].v1++; else polls[i].v2++;
-  localStorage.setItem("polls", JSON.stringify(polls));
-  showPolls();
-}
-function deletePoll(i){
-  polls.splice(i,1);
-  localStorage.setItem("polls", JSON.stringify(polls));
-  showPolls();
-}
-function showPolls(){
-  let box = document.getElementById("polls");
-  box.innerHTML="";
-  polls.forEach(function(p,i){
-    let d = document.createElement("div");
-    d.innerHTML = "<b>"+p.q+"</b><br>";
-    let b1 = document.createElement("button");
-    b1.innerText = p.o1+" - "+p.v1;
-    b1.onclick = function(){ votePoll(i,1); };
-    let b2 = document.createElement("button");
-    b2.innerText = p.o2+" - "+p.v2;
-    b2.onclick = function(){ votePoll(i,2); };
-    let del = document.createElement("button");
-    del.innerText = "Delete";
-    del.onclick = function(){ deletePoll(i); };
-    d.appendChild(b1); d.appendChild(b2); d.appendChild(del);
-    box.appendChild(d);
-  });
-}
-showPosts();
-showPolls();
+  } catch (err) { console.error("Load posts error:", err); }
+};
+
+window.createPoll = async function () {
+  const question = (document.getElementById("pollQ")?.value || "").trim();
+  const opt1 = (document.getElementById("opt1")?.value || "").trim();
+  const opt2 = (document.getElementById("opt2")?.value || "").trim();
+  if (!question || !opt1 || !opt2) { alert("Enter poll question and both options"); return; }
+  try {
+    const user = await ensureAnonUser();
+    await addDoc(collection(db, "Polls"), { question, options: [{ label: opt1, votes: 0 }, { label: opt2, votes: 0 }], uid: user.uid, createdAt: serverTimestamp() });
+    document.getElementById("pollQ").value = "";
+    document.getElementById("opt1").value = "";
+    document.getElementById("opt2").value = "";
+    await window.loadPolls();
+  } catch (err) { console.error(err); alert("Poll save failed: " + err.message); }
+};
+
+window.votePoll = async function (pollId, optionIndex) {
+  try {
+    await ensureAnonUser();
+    const snap = await getDocs(collection(db, "Polls"));
+    const target = snap.docs.find((x) => x.id === pollId);
+    if (!target) return;
+    const options = [...(target.data().options || [])];
+    if (!options[optionIndex]) return;
+    options[optionIndex].votes = (options[optionIndex].votes || 0) + 1;
+    await updateDoc(doc(db, "Polls", pollId), { options });
+    await window.loadPolls();
+  } catch (err) { console.error(err); alert("Vote failed: " + err.message); }
+};
+
+window.loadPolls = async function () {
+  const list = document.getElementById("polls");
+  if (!list) return;
+  try {
+    const q = query(collection(db, "Polls"), orderBy("createdAt", "desc"));
+    const snapshot = await getDocs(q);
+    list.innerHTML = "";
+    snapshot.forEach((d) => {
+      const data = d.data();
+      const wrap = document.createElement("div");
+      const title = document.createElement("p");
+      title.textContent = data.question || "Poll";
+      wrap.appendChild(title);
+      (data.options || []).forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.textContent = opt.label + " (" + (opt.votes || 0) + ")";
+        btn.onclick = () => window.votePoll(d.id, i);
+        wrap.appendChild(btn);
+      });
+      list.appendChild(wrap);
+    });
+  } catch (err) { console.error(err); }
+};
